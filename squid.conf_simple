@@ -1,0 +1,33 @@
+# === Step 1: アクセス元を定義 ===
+acl localnet src 10.0.0.0/8
+acl localnet src 172.16.0.0/12
+acl localnet src 192.168.0.0/16
+acl SSL_ports port 443
+
+# === Step 2: GWSログイン制御用の設定 ===
+acl to_google dstdomain .google.com
+request_header_add X-GoogApps-Allowed-Domains master-apps.jp,dp.master-apps.jp all
+
+# === Step 3: アクセス許可ルール (localnetのみ許可) ===
+http_access allow localnet
+http_access deny all
+
+# === Step 4: プロキシポートとSSL-Bumpの設定 ===
+http_port 3128 ssl-bump tls-cert=/etc/squid/ssl_cert/squidProxy-myca.pem tls-key=/etc/squid/ssl_cert/squidProxy-myca.key generate-host-certificates=on dynamic_cert_mem_cache_size=4MB
+sslcrtd_program /usr/lib64/squid/security_file_certgen -s /var/lib/squid/ssl_db -M 4MB
+sslcrtd_children 5
+
+# === Step 5: SSL-Bumpの挙動を定義 ===
+# 全ての通信を覗き見て(peek)、サーバー証明書を真似て(stare)、通信を復号(bump)する
+ssl_bump peek all
+ssl_bump stare all
+ssl_bump bump all
+
+# === Step 6: その他設定 ===
+# 検証のため、接続先サーバーの証明書エラーを無視
+sslproxy_cert_error allow all
+# キャッシュを無効化
+cache deny all
+# ログ設定
+logformat combined %>a %ui %un [%tl] %rm %ru HTTP/%rv %Hs %<st "%{Referer}>h" "%{User-Agent}>hh" %Ss:%Sh
+access_log /var/log/squid/access_combined.log combined
